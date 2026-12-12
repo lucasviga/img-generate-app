@@ -39,7 +39,13 @@ prompts/
 └── 03-floresta.txt            →  output/03-floresta.png
 ```
 
-Todo o texto do arquivo é enviado como prompt. Veja o exemplo em [`prompts/exemplo-farol.md`](prompts/exemplo-farol.md).
+Basta descrever a cena, em português ou em qualquer outro idioma. Você não precisa escrever nada sobre câmera, qualidade ou tamanho: o app cuida disso com o **prompt base** (veja abaixo). Veja o exemplo em [`prompts/exemplo-farol.md`](prompts/exemplo-farol.md):
+
+```
+Um farol antigo de pedra, branco e vermelho, sobre rochas escuras e molhadas
+no litoral, na hora azul. A lâmpada do farol está acesa e lança um feixe de
+luz quente sobre o mar calmo. [...]
+```
 
 ### 2. Confira antes de gerar (sem gastar créditos)
 
@@ -56,6 +62,30 @@ npm run generate
 ```
 
 No fim, o app mostra quantas imagens foram criadas, quantas foram puladas e quais deram erro.
+
+## Prompt base (o que acontece por trás)
+
+Antes de enviar, o app coloca o seu texto dentro do arquivo [`templates/base.md`](templates/base.md). Esse prompt base garante o mesmo padrão em todas as imagens:
+
+- **Tamanho:** Full HD 1920×1080, em 16:9. Se você mudar o `--size`, a proporção e a orientação (paisagem, retrato ou quadrado) se ajustam sozinhas.
+- **Câmera:** fotografia de médio formato (Phase One IQ4, lente 80mm, f/11).
+- **Estrutura em planos:** primeiro plano com textura nítida (pedras, grama, madeira, tecido), profundidade criada por contraste e cor, nunca por desfoque, e tudo em foco.
+- **Composição:** um ponto de interesse claro, espaço livre, horizonte baixo em cenas externas e elementos distantes pequenos mas nítidos.
+- **Céu e luz:** céu com textura e separação de tons, e uma luz natural e coerente, com detalhe nas sombras.
+- **Acabamento:** fotorrealista, com alto microcontraste, cores fiéis e grão de filme sutil.
+- **O que evitar:** texto, letras, logos, marca-d'água, bordas, desfoque, aparência de pintura ou 3D, cores lavadas e vinheta.
+
+Se o seu prompt pedir algo diferente das regras do prompt base, **o seu prompt vence**.
+
+Para ver o prompt final exatamente como ele será enviado, sem gastar créditos:
+
+```bash
+npm run generate -- --dry-run --show-prompt
+```
+
+Você pode editar `templates/base.md` à vontade. Ele só precisa manter o marcador `{{prompt}}`, que é onde entra o seu texto. Também existem `{{width}}`, `{{height}}`, `{{aspect}}` (ex.: `16:9`) e `{{orientation}}` (`landscape`, `portrait` ou `square`).
+
+Se você já escreveu prompts completos e não quer o prompt base, use `--raw` ou coloque `USE_BASE_TEMPLATE=false` no `.env`.
 
 ## Dicas
 
@@ -98,6 +128,9 @@ Todas as opções podem ser passadas no comando ou definidas no `.env`. O comand
 | `--size`, `-s` | `IMAGE_SIZE` | `1920x1080` | Tamanho final da imagem |
 | `--quality`, `-q` | `IMAGE_QUALITY` | `high` | `low`, `medium`, `high` ou `auto` (mais qualidade custa mais) |
 | `--concurrency`, `-c` | `CONCURRENCY` | `4` | Quantas imagens gerar ao mesmo tempo |
+| `--template`, `-t` | `BASE_TEMPLATE` | `templates/base.md` | Prompt base que envolve cada prompt |
+| `--raw` | `USE_BASE_TEMPLATE=false` | | Envia o prompt sem o prompt base |
+| `--show-prompt` | | | Mostra o prompt final de cada imagem |
 | `--reference`, `-r` | | | Imagem de referência para todos os prompts |
 | `--only` | | | Só os prompts que começam com estes nomes |
 | `--force`, `-f` | | | Gera de novo mesmo se a imagem já existir |

@@ -13,6 +13,9 @@
 //   -q, --quality <nível>      low | medium | high | auto           [IMAGE_QUALITY, padrão: high]
 //   -c, --concurrency <n>      Quantas imagens gerar ao mesmo tempo [CONCURRENCY, padrão: 4]
 //   -r, --reference <arquivo>  Imagem de referência para TODOS os prompts
+//   -t, --template <arquivo>   Prompt base que envolve cada prompt  [BASE_TEMPLATE, padrão: templates/base.md]
+//       --raw                  Envia o prompt sem o prompt base     [USE_BASE_TEMPLATE=false]
+//       --show-prompt          Mostra o prompt final de cada imagem (útil com --dry-run)
 //       --only <prefixos>      Só os prompts cujo nome começa com estes prefixos (separados por vírgula)
 //   -f, --force                Gera de novo mesmo se a imagem já existir
 //       --dry-run              Só mostra o que seria gerado, sem chamar a API
@@ -42,6 +45,9 @@ const { values: args } = parseArgs({
     quality: { type: 'string', short: 'q', default: env.IMAGE_QUALITY || 'high' },
     concurrency: { type: 'string', short: 'c', default: env.CONCURRENCY || '4' },
     reference: { type: 'string', short: 'r' },
+    template: { type: 'string', short: 't', default: env.BASE_TEMPLATE || path.join(ROOT, 'templates/base.md') },
+    raw: { type: 'boolean', default: /^(false|0|no|nao|não)$/i.test(env.USE_BASE_TEMPLATE || '') },
+    'show-prompt': { type: 'boolean', default: false },
     only: { type: 'string' },
     force: { type: 'boolean', short: 'f', default: false },
     'dry-run': { type: 'boolean', default: false },
@@ -83,6 +89,33 @@ const roundUp16 = (n) => Math.ceil(n / 16) * 16;
 
 const { width: WIDTH, height: HEIGHT } = parseSize(args.size);
 const REQUEST_SIZE = `${roundUp16(WIDTH)}x${roundUp16(HEIGHT)}`;
+
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const ASPECT = `${WIDTH / gcd(WIDTH, HEIGHT)}:${HEIGHT / gcd(WIDTH, HEIGHT)}`;
+
+async function loadTemplate() {
+  if (args.raw) return null;
+  const file = path.resolve(args.template);
+  if (!(await exists(file))) fail(`Prompt base não encontrado: ${rel(file)} (use --raw para não usar)`);
+  const template = await readFile(file, 'utf8');
+  if (!template.includes('{{prompt}}')) fail(`O prompt base ${rel(file)} precisa ter o marcador {{prompt}}`);
+  return { file, template };
+}
+
+// Monta o prompt final: o texto do usuário entra no lugar de {{prompt}}.
+function buildPrompt(template, userPrompt) {
+  if (!template) return userPrompt;
+  const values = {
+    prompt: userPrompt,
+    width: String(WIDTH),
+    height: String(HEIGHT),
+    aspect: ASPECT,
+    orientation: WIDTH > HEIGHT ? 'landscape' : WIDTH < HEIGHT ? 'portrait' : 'square',
+  };
+  return template.template
+    .replace(/\{\{(prompt|width|height|aspect|orientation)\}\}/g, (_, key) => values[key])
+    .trim();
+}
 
 function fail(message) {
   console.error(`Erro: ${message}`);
@@ -186,10 +219,15 @@ async function requestWithRetry(apiKey, prompt, references, label) {
   }
 }
 
-async function runJob(apiKey, job, globalReference) {
+async function readPrompt(job, template) {
+  const userPrompt = (await readFile(job.promptPath, 'utf8')).trim();
+  if (!userPrompt) throw new Error('arquivo de prompt vazio');
+  return buildPrompt(template, userPrompt);
+}
+
+async function runJob(apiKey, job, globalReference, template) {
   const t0 = Date.now();
-  const prompt = (await readFile(job.promptPath, 'utf8')).trim();
-  if (!prompt) throw new Error('arquivo de prompt vazio');
+  const prompt = await readPrompt(job, template);
 
   const references = [];
   if (globalReference) references.push(globalReference);
@@ -232,13 +270,22 @@ async function main() {
 
   console.log(`Modelo: ${args.model} | tamanho ${WIDTH}x${HEIGHT} | qualidade ${args.quality} | ${concurrency} por vez`);
   console.log(`Prompts: ${rel(PROMPTS_DIR)} → Saída: ${rel(OUTPUT_DIR)}`);
+  const template = await loadTemplate();
+  console.log(`Prompt base: ${template ? rel(template.file) : 'desligado (--raw)'}`);
   if (args.reference) console.log(`Referência para todos: ${args.reference}`);
   console.log(`${all.length} prompt(s): ${todo.length} para gerar, ${skipped.length} já existem (pulados)\n`);
+
+  const showPrompt = async (job) => {
+    if (!args['show-prompt']) return;
+    const prompt = await readPrompt(job, template).catch((err) => `(erro: ${err.message})`);
+    console.log(`\n----- ${job.name} -----\n${prompt}\n`);
+  };
 
   if (args['dry-run']) {
     for (const job of todo) {
       const ref = job.referencePath ? `  (referência: ${rel(job.referencePath)})` : '';
       console.log(`  geraria → ${rel(job.outputPath)}${ref}`);
+      await showPrompt(job);
     }
     return;
   }
@@ -253,8 +300,9 @@ async function main() {
 
   await pool(todo, concurrency, async (job) => {
     console.log(`  … ${job.name}${job.referencePath ? ' (com referência)' : ''}`);
+    await showPrompt(job);
     try {
-      const time = await runJob(apiKey, job, globalReference);
+      const time = await runJob(apiKey, job, globalReference, template);
       created.push(job);
       console.log(`  ✓ ${job.name} (${time})`);
     } catch (err) {
