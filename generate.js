@@ -25,6 +25,7 @@ import { readdir, readFile, writeFile, rename, mkdir, access } from 'node:fs/pro
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
+import { MODEL, buildPrompt as buildFinalPrompt, generateImage, pool, validateSize } from './lib/core.mjs';
 
 const ROOT = path.dirname(new URL(import.meta.url).pathname);
 
@@ -40,7 +41,7 @@ const { values: args } = parseArgs({
   options: {
     prompts: { type: 'string', short: 'p', default: env.PROMPTS_DIR || 'prompts' },
     output: { type: 'string', short: 'o', default: env.OUTPUT_DIR || 'output' },
-    model: { type: 'string', short: 'm', default: env.OPENROUTER_MODEL || 'openai/gpt-image-2.6-sunburst' },
+    model: { type: 'string', short: 'm', default: env.OPENROUTER_MODEL || MODEL },
     size: { type: 'string', short: 's', default: env.IMAGE_SIZE || '1920x1080' },
     quality: { type: 'string', short: 'q', default: env.IMAGE_QUALITY || 'high' },
     concurrency: { type: 'string', short: 'c', default: env.CONCURRENCY || '4' },
@@ -61,12 +62,9 @@ if (args.help) {
   process.exit(0);
 }
 
-const API_URL = 'https://openrouter.ai/api/v1/images';
 const PROMPT_EXTS = ['.md', '.txt'];
 const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
-const MAX_RETRIES = 3;
-const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 
 const PROMPTS_DIR = path.resolve(args.prompts);
 const OUTPUT_DIR = path.resolve(args.output);
@@ -77,21 +75,12 @@ function parseSize(value) {
   if (!match) fail(`Tamanho inválido "${value}". Use o formato LARGURAxALTURA, ex.: 1920x1080`);
   const width = Number(match[1]);
   const height = Number(match[2]);
-  if (Math.max(width, height) / Math.min(width, height) > 3) {
-    fail('A proporção não pode passar de 3:1.');
-  }
+  const problem = validateSize(width, height);
+  if (problem) fail(problem);
   return { width, height };
 }
 
-// Modelos GPT Image só aceitam lados múltiplos de 16. Pedimos o tamanho
-// arredondado para cima e depois cortamos o excesso pelo centro.
-const roundUp16 = (n) => Math.ceil(n / 16) * 16;
-
 const { width: WIDTH, height: HEIGHT } = parseSize(args.size);
-const REQUEST_SIZE = `${roundUp16(WIDTH)}x${roundUp16(HEIGHT)}`;
-
-const gcd = (a, b) => (b ? gcd(b, a % b) : a);
-const ASPECT = `${WIDTH / gcd(WIDTH, HEIGHT)}:${HEIGHT / gcd(WIDTH, HEIGHT)}`;
 
 async function loadTemplate() {
   if (args.raw) return null;
@@ -102,28 +91,12 @@ async function loadTemplate() {
   return { file, template };
 }
 
-// Monta o prompt final: o texto do usuário entra no lugar de {{prompt}}.
-function buildPrompt(template, userPrompt) {
-  if (!template) return userPrompt;
-  const values = {
-    prompt: userPrompt,
-    width: String(WIDTH),
-    height: String(HEIGHT),
-    aspect: ASPECT,
-    orientation: WIDTH > HEIGHT ? 'landscape' : WIDTH < HEIGHT ? 'portrait' : 'square',
-  };
-  return template.template
-    .replace(/\{\{(prompt|width|height|aspect|orientation)\}\}/g, (_, key) => values[key])
-    .trim();
-}
-
 function fail(message) {
   console.error(`Erro: ${message}`);
   process.exit(1);
 }
 
 const exists = (p) => access(p).then(() => true, () => false);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const elapsed = (t0) => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
 const rel = (p) => path.relative(process.cwd(), p) || '.';
 
@@ -160,69 +133,10 @@ async function listJobs() {
     });
 }
 
-class HttpError extends Error {
-  constructor(status, body, retryAfter) {
-    super(`HTTP ${status}: ${body.slice(0, 500)}`);
-    this.status = status;
-    this.retryAfter = retryAfter;
-  }
-}
-
-const isRetryable = (err) => !(err instanceof HttpError) || err.status === 429 || err.status >= 500;
-
-async function requestImage(apiKey, prompt, references) {
-  const res = await fetch(API_URL, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-      'X-Title': 'img-generate-app',
-    },
-    body: JSON.stringify({
-      model: args.model,
-      prompt,
-      size: REQUEST_SIZE,
-      quality: args.quality,
-      output_format: 'png',
-      n: 1,
-      ...(references.length ? { input_references: references } : {}),
-    }),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-
-  const text = await res.text();
-  if (!res.ok) {
-    const retryAfter = Number(res.headers.get('retry-after')) || 0;
-    throw new HttpError(res.status, text, retryAfter);
-  }
-
-  const image = JSON.parse(text)?.data?.[0];
-  if (image?.b64_json) return Buffer.from(image.b64_json, 'base64');
-  if (image?.url) {
-    const download = await fetch(image.url, { signal: AbortSignal.timeout(120_000) });
-    if (!download.ok) throw new Error(`Falha ao baixar a imagem: HTTP ${download.status}`);
-    return Buffer.from(await download.arrayBuffer());
-  }
-  throw new Error(`A resposta não trouxe imagem: ${text.slice(0, 300)}`);
-}
-
-async function requestWithRetry(apiKey, prompt, references, label) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await requestImage(apiKey, prompt, references);
-    } catch (err) {
-      if (attempt >= MAX_RETRIES || !isRetryable(err)) throw err;
-      const wait = err.retryAfter ? err.retryAfter * 1000 : 2000 * 2 ** attempt + Math.random() * 1000;
-      console.warn(`  ↻ ${label}: ${err.message.split('\n')[0]} — tentativa ${attempt + 1}/${MAX_RETRIES} em ${Math.round(wait / 1000)}s`);
-      await sleep(wait);
-    }
-  }
-}
-
 async function readPrompt(job, template) {
   const userPrompt = (await readFile(job.promptPath, 'utf8')).trim();
   if (!userPrompt) throw new Error('arquivo de prompt vazio');
-  return buildPrompt(template, userPrompt);
+  return buildFinalPrompt(template?.template, userPrompt, { width: WIDTH, height: HEIGHT });
 }
 
 async function runJob(apiKey, job, globalReference, template) {
@@ -233,7 +147,17 @@ async function runJob(apiKey, job, globalReference, template) {
   if (globalReference) references.push(globalReference);
   if (job.referencePath) references.push(await loadImageAsReference(job.referencePath));
 
-  const raw = await requestWithRetry(apiKey, prompt, references, job.name);
+  const raw = await generateImage({
+    apiKey,
+    model: args.model,
+    prompt,
+    width: WIDTH,
+    height: HEIGHT,
+    quality: args.quality,
+    references,
+    onRetry: ({ attempt, max, wait, error }) =>
+      console.warn(`  ↻ ${job.name}: ${error.message.split('\n')[0]} — tentativa ${attempt}/${max} em ${Math.round(wait / 1000)}s`),
+  });
 
   const png = await sharp(raw)
     .resize(WIDTH, HEIGHT, { fit: 'cover', position: 'centre' })
@@ -244,14 +168,6 @@ async function runJob(apiKey, job, globalReference, template) {
   await writeFile(tmp, png);
   await rename(tmp, job.outputPath);
   return elapsed(t0);
-}
-
-async function pool(items, limit, worker) {
-  let next = 0;
-  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) await worker(items[next++]);
-  });
-  await Promise.all(runners);
 }
 
 async function main() {

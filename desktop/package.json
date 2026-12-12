@@ -1,0 +1,57 @@
+{
+  "name": "gerador-de-imagens",
+  "productName": "Gerador de Imagens",
+  "version": "1.0.0",
+  "description": "App desktop para gerar imagens com IA a partir de textos",
+  "main": "main.js",
+  "type": "module",
+  "license": "MIT",
+  "author": "lucasviga",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win",
+    "dist:linux": "electron-builder --linux",
+    "pack": "electron-builder --dir"
+  },
+  "dependencies": {
+    "lucide": "^1.0.0"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.lucasviga.gerador-de-imagens",
+    "productName": "Gerador de Imagens",
+    "files": [
+      "main.js",
+      "preload.cjs",
+      "renderer/**",
+      "package.json",
+      "!node_modules/lucide/dist/{cjs,esm}/**",
+      "!node_modules/lucide/dist/**/*.map",
+      "!node_modules/lucide/dist/umd/lucide.js"
+    ],
+    "extraResources": [
+      { "from": "../lib", "to": "lib" },
+      { "from": "../templates", "to": "templates" }
+    ],
+    "mac": {
+      "category": "public.app-category.graphics-design",
+      "target": ["dmg"]
+    },
+    "win": {
+      "target": ["nsis"]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Graphics"
+    }
+  }
+}

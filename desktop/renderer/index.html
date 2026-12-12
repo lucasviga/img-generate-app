@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Gerador de Imagens</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="titlebar">
+      <div class="brand">
+        <span class="brand-mark"><i data-lucide="sparkles"></i></span>
+        <span>Gerador de Imagens</span>
+      </div>
+      <div class="titlebar-actions">
+        <button id="btn-key" class="chip" type="button" hidden title="Chave do OpenRouter">
+          <i data-lucide="key-round"></i>
+          <span id="key-hint"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Tela da chave do OpenRouter -->
+    <main id="view-key" class="view-key" hidden>
+      <form id="key-form" class="key-card" autocomplete="off">
+        <span class="icon-badge"><i data-lucide="key-round"></i></span>
+        <h1 id="key-title">Conecte sua chave do OpenRouter</h1>
+        <p class="lead">
+          O app usa o OpenRouter para criar as imagens. A chave fica guardada com criptografia, só neste computador.
+        </p>
+
+        <ol class="steps">
+          <li>Crie uma conta no OpenRouter e adicione créditos.</li>
+          <li>Crie uma chave de API.</li>
+          <li>Copie a chave e cole aqui embaixo.</li>
+        </ol>
+
+        <label for="key-input" class="field-label">Chave da API</label>
+        <div class="input-row">
+          <input id="key-input" type="password" placeholder="sk-or-v1-..." spellcheck="false" />
+          <button id="btn-toggle-key" class="icon-btn" type="button" title="Mostrar ou esconder a chave">
+            <i data-lucide="eye"></i>
+          </button>
+        </div>
+        <p id="key-error" class="form-error" role="alert" hidden></p>
+
+        <button id="btn-save-key" class="btn primary block" type="submit">
+          <i data-lucide="check"></i>
+          <span>Salvar e continuar</span>
+        </button>
+
+        <div class="key-links">
+          <button id="btn-get-key" class="link" type="button">
+            <i data-lucide="external-link"></i>
+            Criar uma chave no OpenRouter
+          </button>
+          <button id="btn-cancel-key" class="link muted" type="button" hidden>Cancelar</button>
+        </div>
+      </form>
+    </main>
+
+    <!-- Tela principal -->
+    <main id="view-app" class="layout" hidden>
+      <aside class="sidebar" id="sidebar">
+        <section class="panel">
+          <h3><i data-lucide="ratio"></i> Formato</h3>
+          <div id="aspect-options" class="option-grid"></div>
+        </section>
+
+        <section class="panel">
+          <h3><i data-lucide="scan-line"></i> Resolução</h3>
+          <div id="resolution-options" class="option-list"></div>
+        </section>
+
+        <section class="panel">
+          <h3><i data-lucide="gauge"></i> Qualidade</h3>
+          <div id="quality-options" class="segmented"></div>
+          <p id="quality-hint" class="hint"></p>
+        </section>
+
+        <section class="panel">
+          <h3><i data-lucide="folder"></i> Salvar em</h3>
+          <button id="btn-folder" class="folder-btn" type="button" title="Escolher outra pasta">
+            <i data-lucide="folder-open"></i>
+            <span id="folder-path"></span>
+          </button>
+          <div class="folder-actions">
+            <button id="btn-open-folder" class="link" type="button">Abrir pasta</button>
+            <button id="btn-reset-folder" class="link muted" type="button" hidden>Usar Área de Trabalho</button>
+          </div>
+        </section>
+
+        <footer class="sidebar-footer">
+          <span id="model-name"></span>
+        </footer>
+      </aside>
+
+      <section class="content">
+        <div class="composer">
+          <textarea
+            id="prompt-input"
+            rows="4"
+            placeholder="Descreva a imagem que você quer criar. Ex.: um farol antigo no litoral ao anoitecer, com o mar calmo e as primeiras estrelas."
+          ></textarea>
+          <div class="composer-actions">
+            <button id="btn-import" class="btn ghost" type="button">
+              <i data-lucide="file-up"></i>
+              <span>Importar arquivo .md</span>
+            </button>
+            <span class="hint kbd-hint"><kbd id="kbd-mod">Ctrl</kbd> + <kbd>Enter</kbd> para adicionar</span>
+            <button id="btn-add" class="btn secondary" type="button">
+              <i data-lucide="plus"></i>
+              <span>Adicionar à lista</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="list-header">
+          <h2>Imagens <span id="count" class="count"></span></h2>
+          <button id="btn-clear" class="link muted" type="button" hidden>Limpar concluídas</button>
+        </div>
+
+        <div class="list-scroll">
+          <div id="empty" class="empty">
+            <i data-lucide="images"></i>
+            <p class="empty-title">Nenhuma imagem na lista</p>
+            <p>Escreva uma descrição acima ou arraste arquivos <strong>.md</strong> para esta janela.</p>
+          </div>
+          <div id="jobs" class="jobs"></div>
+        </div>
+
+        <div class="actionbar">
+          <span id="summary" class="summary"></span>
+          <button id="btn-stop" class="btn secondary" type="button" hidden>
+            <i data-lucide="circle-stop"></i>
+            <span>Parar</span>
+          </button>
+          <button id="btn-generate" class="btn primary" type="button">
+            <i data-lucide="wand-sparkles"></i>
+            <span id="generate-label">Gerar imagens</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Janela da chave conectada -->
+    <dialog id="key-dialog" class="dialog">
+      <div class="dialog-head">
+        <span class="icon-badge small"><i data-lucide="shield-check"></i></span>
+        <div>
+          <h3>Chave conectada</h3>
+          <p class="hint" id="dialog-key-hint"></p>
+        </div>
+      </div>
+      <p class="hint">Sua chave fica guardada com criptografia neste computador.</p>
+      <div class="dialog-actions">
+        <button id="btn-remove-key" class="btn danger-ghost" type="button">
+          <i data-lucide="log-out"></i>
+          <span>Remover chave</span>
+        </button>
+        <span class="spacer"></span>
+        <button id="btn-credits" class="btn ghost" type="button">
+          <i data-lucide="external-link"></i>
+          <span>Créditos</span>
+        </button>
+        <button id="btn-change-key" class="btn secondary" type="button">Trocar chave</button>
+        <button id="btn-close-dialog" class="icon-btn" type="button" title="Fechar"><i data-lucide="x"></i></button>
+      </div>
+    </dialog>
+
+    <div id="drop-overlay" class="drop-overlay" hidden>
+      <div class="drop-box">
+        <i data-lucide="upload"></i>
+        <p>Solte os arquivos <strong>.md</strong> aqui</p>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+
+    <script src="../node_modules/lucide/dist/umd/lucide.min.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
