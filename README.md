@@ -15,6 +15,58 @@ As duas usam o mesmo [prompt base](#prompt-base-o-que-acontece-por-trás), que d
 
 ![Tela do app](docs/screenshot.png)
 
+### Instalar
+
+Baixe o instalador do seu sistema na página de **[versões (Releases)](https://github.com/lucasviga/img-generate-app/releases/latest)**, na parte **Assets**:
+
+| Sistema | Arquivo para baixar |
+| --- | --- |
+| macOS com chip Apple (M1, M2, M3, M4…) | `Gerador-de-Imagens-x.y.z-mac-arm64.dmg` |
+| macOS com processador Intel | `Gerador-de-Imagens-x.y.z-mac-x64.dmg` |
+| Windows 10 ou 11 | `Gerador-de-Imagens-x.y.z-win-x64.exe` |
+| Linux (Ubuntu, Fedora, Debian…) | `Gerador-de-Imagens-x.y.z-linux-x86_64.AppImage` |
+
+> O app não é assinado digitalmente, então o sistema mostra um aviso na primeira vez que você abre. Isso é esperado: siga os passos abaixo uma única vez.
+
+#### macOS
+
+1. Não sabe qual é o seu processador? Clique no menu  > **Sobre Este Mac**. Se aparecer **Chip Apple M…**, baixe o `arm64`. Se aparecer **Processador Intel**, baixe o `x64`.
+2. Abra o arquivo `.dmg` e arraste o **Gerador de Imagens** para a pasta **Aplicativos**.
+3. Abra o app pela pasta **Aplicativos**. O macOS vai dizer que não pode verificar o app: clique em **OK** (ou **Concluído**).
+4. Vá em **Ajustes do Sistema** > **Privacidade e Segurança**, role até o fim e clique em **Abrir Mesmo Assim** ao lado de "Gerador de Imagens". Confirme com a sua senha.
+
+Se mesmo assim o app não abrir, ou aparecer a mensagem de que ele **está danificado**, abra o **Terminal** e rode:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Gerador de Imagens.app"
+```
+
+#### Windows
+
+1. Abra o arquivo `.exe` que você baixou.
+2. Se aparecer **"O Windows protegeu o computador"** (SmartScreen), clique em **Mais informações** e depois em **Executar assim mesmo**.
+3. Siga o instalador. Você pode escolher a pasta de instalação.
+4. Abra o **Gerador de Imagens** pelo menu Iniciar ou pelo atalho na Área de Trabalho.
+
+#### Linux
+
+O `.AppImage` é o app inteiro em um arquivo só, e não precisa de instalação.
+
+1. Dê permissão para o arquivo rodar: clique com o botão direito > **Propriedades** > **Permissões** > marque **Permitir executar como programa**. Ou, no terminal:
+
+   ```bash
+   chmod +x Gerador-de-Imagens-*.AppImage
+   ```
+
+2. Dê dois cliques no arquivo, ou rode `./Gerador-de-Imagens-*.AppImage` no terminal.
+
+Se nada acontecer, falta a biblioteca FUSE, comum no Ubuntu 22.04 ou mais novo:
+
+```bash
+sudo apt install libfuse2t64   # Ubuntu 24.04 ou mais novo
+sudo apt install libfuse2      # Ubuntu 22.04 e Debian
+```
+
 ### Como usar
 
 1. Abra o app **Gerador de Imagens**.
@@ -50,9 +102,18 @@ npm run dist:win     # cria um instalador .exe para Windows
 npm run dist:linux   # cria um AppImage para Linux
 ```
 
-O instalador fica na pasta `desktop/dist/`. Envie esse arquivo para quem vai usar o app.
+O instalador fica na pasta `desktop/dist/`. Cada comando só funciona direito no próprio sistema (o `.dmg` precisa de um Mac, por exemplo).
 
-> O app não é assinado digitalmente. No macOS, na primeira vez, clique com o botão direito no app e escolha **Abrir**. No Windows, se aparecer o aviso do SmartScreen, clique em **Mais informações** e depois em **Executar assim mesmo**.
+### Publicar uma nova versão
+
+Os instaladores dos três sistemas são gerados pelo GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)). Para lançar uma versão, atualize o `version` em `desktop/package.json`, faça o commit e crie uma tag:
+
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+Em alguns minutos, a versão aparece em [Releases](https://github.com/lucasviga/img-generate-app/releases) com o `.dmg`, o `.exe` e o `.AppImage`.
 
 ---
 

@@ -35,23 +35,36 @@
       "!node_modules/lucide/dist/umd/lucide.js"
     ],
     "extraResources": [
-      { "from": "../lib", "to": "lib" },
-      { "from": "../templates", "to": "templates" }
+      {
+        "from": "../lib",
+        "to": "lib"
+      },
+      {
+        "from": "../templates",
+        "to": "templates"
+      }
     ],
     "mac": {
       "category": "public.app-category.graphics-design",
-      "target": ["dmg"]
+      "target": [
+        "dmg"
+      ]
     },
     "win": {
-      "target": ["nsis"]
+      "target": [
+        "nsis"
+      ]
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     },
     "linux": {
-      "target": ["AppImage"],
+      "target": [
+        "AppImage"
+      ],
       "category": "Graphics"
-    }
+    },
+    "artifactName": "Gerador-de-Imagens-${version}-${os}-${arch}.${ext}"
   }
 }
