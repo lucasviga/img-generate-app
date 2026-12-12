@@ -1,0 +1,18 @@
+{
+  "name": "img-generate-app",
+  "version": "1.0.0",
+  "description": "Gera imagens a partir de uma pasta de prompts usando o OpenRouter, em paralelo",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "generate": "node generate.js",
+    "generate:dry": "node generate.js --dry-run",
+    "help": "node generate.js --help"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "sharp": "^0.34.0"
+  }
+}
