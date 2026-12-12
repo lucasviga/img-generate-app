@@ -7,7 +7,11 @@
   "scripts": {
     "generate": "node generate.js",
     "generate:dry": "node generate.js --dry-run",
-    "help": "node generate.js --help"
+    "help": "node generate.js --help",
+    "app": "npm --prefix desktop install && npm --prefix desktop start",
+    "dist:mac": "npm --prefix desktop install && npm --prefix desktop run dist:mac",
+    "dist:win": "npm --prefix desktop install && npm --prefix desktop run dist:win",
+    "dist:linux": "npm --prefix desktop install && npm --prefix desktop run dist:linux"
   },
   "engines": {
     "node": ">=20.12"

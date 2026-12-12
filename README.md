@@ -36,14 +36,13 @@ O padrão é **16:9, Full HD (1920 × 1080), qualidade Alta**.
 
 ```bash
 git clone https://github.com/lucasviga/img-generate-app.git
-cd img-generate-app/desktop
-npm install
-npm start
+cd img-generate-app
+npm run app
 ```
 
 ### Gerar o instalador
 
-Dentro da pasta `desktop/`:
+Na pasta principal do projeto (`img-generate-app/`) ou dentro de `desktop/`:
 
 ```bash
 npm run dist:mac     # cria um .dmg para macOS
